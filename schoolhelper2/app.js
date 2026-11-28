@@ -11,7 +11,10 @@
   const now = new Date();
   const curMonth = now.getMonth() + 1;
   const schoolYear = curMonth >= 3 ? now.getFullYear() : now.getFullYear() - 1;
-  const LS_KEY = "guam-isb-progress-" + schoolYear;
+  // 학년도 = 3월 ~ 이듬해 2월. 선택 가능한 학년도 목록
+  const YEARS = [...new Set([2026, 2027, schoolYear])].sort();
+  let year = YEARS.includes(schoolYear) ? schoolYear : YEARS[0];
+  const calYear = m => m >= 3 ? year : year + 1; // 1·2월은 다음 해
 
   const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const todo = s => esc(s).replace(/【([^】]*)】/g, '<mark class="todo">$1</mark>');
@@ -21,9 +24,11 @@
   D.categories.forEach(c => c.items.forEach(i => ITEM[i.id] = { ...i, cat: c }));
 
   // ---------- 진행 상황 (브라우저 저장) ----------
+  const lsKey = () => "guam-isb-progress-" + year;
   let progress = {};
-  try { progress = JSON.parse(localStorage.getItem(LS_KEY) || "{}"); } catch (e) { progress = {}; }
-  const save = () => { try { localStorage.setItem(LS_KEY, JSON.stringify(progress)); } catch (e) { } };
+  const load = () => { try { progress = JSON.parse(localStorage.getItem(lsKey()) || "{}"); } catch (e) { progress = {}; } };
+  const save = () => { try { localStorage.setItem(lsKey(), JSON.stringify(progress)); } catch (e) { } };
+  load();
   const monthTasks = m => [
     ...(D.schedule.months[m] || []).map((t, i) => ({ ...t, key: `m${m}-${i}` })),
     ...D.schedule.monthly.map((t, i) => ({ ...t, key: `r${m}-${i}`, rep: true }))
@@ -69,7 +74,7 @@
   window.addEventListener("hashchange", route);
 
   // ---------- 대시보드 ----------
-  let focus = curMonth;
+  let focus = year === schoolYear ? curMonth : 3;
   function taskHtml(t) {
     const done = !!progress[t.key];
     return `<label class="task${done ? " done" : ""}"><input type="checkbox" data-k="${t.key}"${done ? " checked" : ""}>
@@ -79,26 +84,29 @@
   function monthCard(m, isNow) {
     const ts = monthTasks(m), done = ts.filter(t => progress[t.key]).length;
     return `<section class="card month${isNow ? " now" : ""}">
-      <h3>${m}월 ${isNow ? '<span class="badge-now">이번 달</span>' : ""}<span class="count">${done}/${ts.length}</span></h3>
+      <h3>${m}월 <small class="yr">${calYear(m)}년</small> ${isNow ? '<span class="badge-now">이번 달</span>' : ""}<span class="count">${done}/${ts.length}</span></h3>
       ${ts.map(taskHtml).join("")}</section>`;
   }
   function renderDashboard() {
     const keys = allKeys(), done = keys.filter(k => progress[k]).length;
     const pct = keys.length ? Math.round(done / keys.length * 100) : 0;
-    const i = MONTHS.indexOf(focus);
-    const trio = [MONTHS[(i + 11) % 12], focus, MONTHS[(i + 1) % 12]];
+    // 학년도 안에서만 3개월 표시 (3월이면 3·4·5월, 2월이면 12·1·2월)
+    const i = Math.min(Math.max(MONTHS.indexOf(focus) - 1, 0), 9);
+    const trio = MONTHS.slice(i, i + 3);
+    const isNowYear = year === schoolYear;
     main.innerHTML = `
-      <h2 class="page">${schoolYear}학년도 업무 현황</h2>
-      <p class="lead">이번 달 할 일을 체크하고, 사안이 생기면 아래 수시 업무에서 바로 가이드를 여세요.</p>
+      <div class="yearbar"><h2 class="page">${year}학년도 업무 현황</h2>
+        <div class="filter years">${YEARS.map(y => `<button data-y="${y}" class="${y === year ? "on" : ""}">${y}학년도</button>`).join("")}</div></div>
+      <p class="lead"><b>${year}년 3월 ~ ${year + 1}년 2월</b> · 이번 달 할 일을 체크하고, 사안이 생기면 아래 수시 업무에서 바로 가이드를 여세요.</p>
       <div class="card progress">
         <div class="num">${pct}%</div>
         <div class="bar"><div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
         <p>${done} / ${keys.length} 완료 · 체크 상태는 이 브라우저에만 저장됩니다</p></div>
       </div>
-      <div class="months">${trio.map(m => monthCard(m, m === curMonth)).join("")}</div>
+      <div class="months">${trio.map(m => monthCard(m, isNowYear && m === curMonth)).join("")}</div>
       <div class="strip">${MONTHS.map(m => {
         const ts = monthTasks(m), d = ts.filter(t => progress[t.key]).length;
-        return `<button data-m="${m}" class="${m === focus ? "sel" : ""}${d === ts.length ? " full" : ""}"><b>${m}월</b><small>${d}/${ts.length}</small></button>`;
+        return `<button data-m="${m}" class="${m === focus ? "sel" : ""}${d === ts.length ? " full" : ""}"><i>${calYear(m)}</i><b>${m}월</b><small>${d}/${ts.length}</small></button>`;
       }).join("")}</div>
       <div class="sec-title">수시 업무 <span class="muted">사안이 생기면 바로 확인하세요</span></div>
       <div class="grid3">${D.schedule.asNeeded.map(a => {
@@ -110,6 +118,10 @@
       save(); renderDashboard();
     });
     main.querySelectorAll(".strip button").forEach(b => b.onclick = () => { focus = +b.dataset.m; renderDashboard(); });
+    main.querySelectorAll("[data-y]").forEach(b => b.onclick = () => {
+      year = +b.dataset.y; load(); focus = year === schoolYear ? curMonth : 3;
+      $("#year-badge").textContent = year + "학년도"; renderDashboard();
+    });
     main.querySelectorAll("a.need").forEach(a => a.style.textDecoration = "none");
   }
 
@@ -268,7 +280,7 @@
   }
 
   // ---------- 시작 ----------
-  $("#year-badge").textContent = schoolYear + "학년도";
+  $("#year-badge").textContent = year + "학년도";
   $("#data-date").textContent = "데이터 기준일 " + D.meta.dataDate;
   $("#official-links").innerHTML = D.meta.officialLinks.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name)} ↗</a>`).join("");
   route();
