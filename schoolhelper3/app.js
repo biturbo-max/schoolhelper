@@ -84,6 +84,32 @@
 
   // ---------- 대시보드 ----------
   let focus = year === schoolYear ? curMonth : 3;
+  function chartHtml(done, total, pct) {
+    // 완료 현황: 이번 달(선택한 달) + 학년도 전체, 두 가지만 표시
+    const ts = monthTasks(focus), md = ts.filter(t => progress[t.key]).length, mp = Math.round(md / ts.length * 100);
+    const isNow = year === schoolYear && focus === curMonth;
+    const fi = MONTHS.indexOf(focus);
+    return `<section class="card progress" aria-labelledby="prog-title">
+      <h3 id="prog-title" class="prog-title">완료 현황</h3>
+      <div class="stats">
+        <div class="stat month-stat">
+          <div class="stat-head">
+            <button class="nav-m" data-step="-1" aria-label="이전 달" ${fi === 0 ? "disabled" : ""}>◀</button>
+            <span class="stat-label">${isNow ? '<span class="badge-now">이번 달</span>' : ""}${calYear(focus)}년 ${focus}월</span>
+            <button class="nav-m" data-step="1" aria-label="다음 달" ${fi === 11 ? "disabled" : ""}>▶</button>
+          </div>
+          <p class="stat-num"><b>${mp}%</b><span>${md} / ${ts.length} 완료</span></p>
+          <progress max="${ts.length}" value="${md}" aria-label="${focus}월 완료율"></progress>
+        </div>
+        <div class="stat">
+          <div class="stat-head"><span class="stat-label">${year}학년도 전체 <i>${year}.3 ~ ${year + 1}.2</i></span></div>
+          <p class="stat-num"><b>${pct}%</b><span>${done} / ${total} 완료</span></p>
+          <progress max="${total}" value="${done}" aria-label="${year}학년도 전체 완료율"></progress>
+        </div>
+      </div>
+      <p class="hint">◀ ▶로 달을 옮기면 아래 체크리스트도 함께 바뀝니다 · 체크 상태는 이 브라우저에만 저장됩니다</p>
+    </section>`;
+  }
   function taskHtml(t) {
     const done = !!progress[t.key];
     return `<label class="task${done ? " done" : ""}"><input type="checkbox" data-k="${t.key}"${done ? " checked" : ""}>
@@ -107,16 +133,8 @@
       <div class="yearbar"><h2 class="page">${year}학년도 업무 현황</h2>
         <div class="filter years">${YEARS.map(y => `<button data-y="${y}" class="${y === year ? "on" : ""}">${y}학년도</button>`).join("")}</div></div>
       <p class="lead"><b>${year}년 3월 ~ ${year + 1}년 2월</b> · 이번 달 할 일을 체크하고, 사안이 생기면 아래 수시 업무에서 바로 가이드를 여세요.</p>
-      <div class="card progress">
-        <div class="num">${pct}%</div>
-        <div class="bar"><div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
-        <p>${done} / ${keys.length} 완료 · 체크 상태는 이 브라우저에만 저장됩니다</p></div>
-      </div>
+      ${chartHtml(done, keys.length, pct)}
       <div class="months">${trio.map(m => monthCard(m, isNowYear && m === curMonth)).join("")}</div>
-      <div class="strip">${MONTHS.map(m => {
-        const ts = monthTasks(m), d = ts.filter(t => progress[t.key]).length;
-        return `<button data-m="${m}" class="${m === focus ? "sel" : ""}${d === ts.length ? " full" : ""}"><i>${calYear(m)}</i><b>${m}월</b><small>${d}/${ts.length}</small></button>`;
-      }).join("")}</div>
       <div class="sec-title">수시 업무 <span class="muted">사안이 생기면 바로 확인하세요</span></div>
       <div class="grid3">${D.schedule.asNeeded.map(a => {
         const [t, d] = a.label.split(" — ");
@@ -126,7 +144,7 @@
       progress[cb.dataset.k] = cb.checked; if (!cb.checked) delete progress[cb.dataset.k];
       save(); renderDashboard();
     });
-    main.querySelectorAll(".strip button").forEach(b => b.onclick = () => { focus = +b.dataset.m; renderDashboard(); });
+    main.querySelectorAll("[data-step]").forEach(b => b.onclick = () => { focus = MONTHS[MONTHS.indexOf(focus) + +b.dataset.step]; renderDashboard(); });
     main.querySelectorAll("[data-y]").forEach(b => b.onclick = () => {
       year = +b.dataset.y; load(); focus = year === schoolYear ? curMonth : 3;
       $("#year-badge").textContent = year + "학년도"; renderDashboard();
